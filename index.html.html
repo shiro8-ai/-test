@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>静律庁 — ORDER ENFORCEMENT / Prototype 01</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d12;color:#e8eef2;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#game{position:fixed;inset:0}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 4px #000}
+#top{position:absolute;left:18px;top:16px;letter-spacing:.14em;font-size:12px;color:#dce8ee}
+#mission{position:absolute;left:18px;top:43px;font-size:12px;color:#b6c6cf;letter-spacing:.04em}
+#status{position:absolute;right:18px;top:17px;text-align:right;font-size:12px;color:#dce8ee;line-height:1.8}
+#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);opacity:.85}
+#cross:before,#cross:after{content:"";position:absolute;background:#e8f4f8;box-shadow:0 0 5px #9bd5e5}
+#cross:before{width:1px;height:18px;left:8px;top:0}
+#cross:after{height:1px;width:18px;left:0;top:8px}
+#bottom{position:absolute;left:18px;bottom:18px;font-size:11px;line-height:1.8;color:#c1d0d8}
+#notice{position:absolute;left:50%;bottom:20%;transform:translateX(-50%);font-size:13px;letter-spacing:.12em;color:#e7f5fa;opacity:0;transition:opacity .2s}
+#panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 32px));padding:26px;background:rgba(7,13,18,.94);border:1px solid #526773;box-shadow:0 18px 70px #000a;pointer-events:auto}
+h1{font-size:19px;font-weight:600;letter-spacing:.16em;margin:0 0 8px}
+.sub{font-size:10px;letter-spacing:.2em;color:#9eb3bf;margin-bottom:20px}
+p{font-size:13px;line-height:1.8;color:#c4d0d6}
+button{border:1px solid #9ab4c0;background:#dce8ee;color:#101a20;padding:12px 20px;font-weight:700;letter-spacing:.12em;cursor:pointer}
+#mobile{position:absolute;right:16px;bottom:18px;display:none;gap:9px;pointer-events:auto}
+#mobile button{width:56px;height:56px;padding:0;background:#13232dcc;color:#e8eef2;border-color:#7b929d;border-radius:50%;font-size:12px}
+#mobile .fire{width:72px;height:72px;background:#dce8ee;color:#101a20}
+#end{display:none}
+@media(pointer:coarse){#mobile{display:flex}#bottom{max-width:52%}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="top">静律庁 <span style="color:#7895a3">/ ORDER ENFORCEMENT</span></div>
+ <div id="mission">任務 01　｜　放棄された物流施設・状況確認</div>
+ <div id="status">特殊執行要員：S-07<br>所属：内閣府直属・特殊執行監察庁<br>対象シグナル：<span id="count">05</span> / 05<br>状態：<span id="state">待機</span></div>
+ <div id="cross"></div>
+ <div id="bottom">W A S D　移動　｜　マウス　視点<br>クリック　パルス照射　｜　ESC　カーソル解放</div>
+ <div id="notice"></div>
+</div>
+<div id="panel">
+ <h1>静律庁</h1><div class="sub">ORDER ENFORCEMENT / SPECIAL EXECUTION UNIT</div>
+ <p>あなたは内閣府直属・特殊執行監察庁「静律庁」に所属する特殊執行要員 S-07。<br>放棄された物流施設で不明な対象シグナルが複数確認された。施設内を調査し、対象の抵抗能力を停止せよ。<br><br>静律庁の原則：<b>「敵意を持たず、必要性だけを見る。」</b><br>本作は操作感を確認するための初期プロトタイプです。</p>
+ <p><b>操作：</b> WASDで移動、マウスで視点操作、クリックでパルス照射。<br>スマートフォンでは画面ドラッグで視点操作、右下ボタンで移動・照射。</p>
+ <button id="start">任務を開始</button>
+</div>
+<div id="mobile">
+ <button data-move="forward">前</button><button data-move="left">左</button><button data-move="back">後</button><button data-move="right">右</button><button class="fire" id="touchFire">照射</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const root=document.getElementById('game'), panel=document.getElementById('panel');
+if(!window.THREE){panel.innerHTML='<h1>読み込みエラー</h1><p>3Dライブラリを読み込めませんでした。ネットワーク接続を確認して再読み込みしてください。</p>';return;}
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x101a21); scene.fog=new THREE.Fog(0x101a21,18,78);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,120);
+camera.position.set(0,1.7,9);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xb9d4e1,0x20262b,1.2));
+const key=new THREE.DirectionalLight(0xd8e8f0,2.0);key.position.set(-8,15,8);key.castShadow=true;scene.add(key);
+const floorMat=new THREE.MeshStandardMaterial({color:0x343d42,roughness:.92});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(100,100),floorMat);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(100,50,0x53636b,0x3b484f);grid.position.y=.012;scene.add(grid);
+function box(x,y,z,w,h,d,color=0x3a454b){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.85}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;}
+// Industrial warehouse architecture
+for(let x=-24;x<=24;x+=8){box(x,3,-18,0.45,6,42,0x26343b);box(x,6.15,-18,.65,.25,42,0x60727a);}
+for(let z=-38;z<=4;z+=10){box(0,3,z,50,6,.45,0x29373e);}
+for(let x=-20;x<=20;x+=10){box(x,2.2,-8,2.5,4.4,2.5,0x4b5559);box(x,4.5,-8,2.7,.18,2.7,0x78858a);}
+for(let i=0;i<12;i++){let x=(i%4)*10-15,z=-13-Math.floor(i/4)*10;box(x,1.2,z,3.2,2.4,2.2,0x566168);}
+const targets=[];
+const targetMat=new THREE.MeshStandardMaterial({color:0x9ce8f5,emissive:0x2b9db8,emissiveIntensity:2});
+for(let i=0;i<5;i++){
+ let g=new THREE.Group();let core=new THREE.Mesh(new THREE.IcosahedronGeometry(.48,1),targetMat);g.add(core);
+ let ring=new THREE.Mesh(new THREE.TorusGeometry(.78,.045,8,32),new THREE.MeshBasicMaterial({color:0x8de6f5}));ring.rotation.x=Math.PI/2;g.add(ring);
+ g.position.set([-13,12,-4,17,-8][i],1.4,[-17,-27,-34,-22,-12][i]);scene.add(g);targets.push(g);
+}
+const player={yaw:0,pitch:0,speed:5.5};const keys={};let active=false,remaining=5,locked=false;
+const ray=new THREE.Raycaster();let last=performance.now();
+function say(t){const n=document.getElementById('notice');n.textContent=t;n.style.opacity=1;clearTimeout(say.timer);say.timer=setTimeout(()=>n.style.opacity=0,1700);}
+function updateCount(){document.getElementById('count').textContent=String(remaining).padStart(2,'0');}
+function shoot(){if(!active)return;ray.setFromCamera(new THREE.Vector2(0,0),camera);const hits=ray.intersectObjects(targets.flatMap(g=>g.children),true);if(hits.length&&hits[0].distance<32){let obj=hits[0].object;let group=obj.parent;while(group&&!targets.includes(group))group=group.parent;if(group&&targets.includes(group)){scene.remove(group);targets.splice(targets.indexOf(group),1);remaining--;updateCount();say('対象の抵抗能力を停止');if(!remaining){document.getElementById('state').textContent='任務完了';say('任務完了 — 全対象の抵抗能力を停止');}}}else say('照準を対象に合わせてください');}
+function look(dx,dy){player.yaw-=dx*.0025;player.pitch-=dy*.0025;player.pitch=Math.max(-1.35,Math.min(1.35,player.pitch));}
+function lock(){renderer.domElement.requestPointerLock?.();}
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;});
+document.addEventListener('mousemove',e=>{if(locked)look(e.movementX,e.movementY);});
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Escape'&&locked)document.exitPointerLock();});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+renderer.domElement.addEventListener('click',()=>{if(!active)return;if(!locked&&matchMedia('(pointer:fine)').matches){lock();return;}shoot();});
+let touchLast=null;
+renderer.domElement.addEventListener('touchstart',e=>{if(!active)return;touchLast=[e.touches[0].clientX,e.touches[0].clientY];},{passive:true});
+renderer.domElement.addEventListener('touchmove',e=>{if(!active||!touchLast)return;let t=e.touches[0];look(t.clientX-touchLast[0],t.clientY-touchLast[1]);touchLast=[t.clientX,t.clientY];},{passive:true});
+renderer.domElement.addEventListener('touchend',()=>touchLast=null);
+document.querySelectorAll('[data-move]').forEach(b=>{let k={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD'}[b.dataset.move];b.addEventListener('touchstart',e=>{e.preventDefault();keys[k]=true});['touchend','touchcancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));});
+document.getElementById('touchFire').addEventListener('click',shoot);
+document.getElementById('start').addEventListener('click',()=>{panel.style.display='none';active=true;document.getElementById('state').textContent='作戦行動中';if(matchMedia('(pointer:fine)').matches)lock();say('施設内の対象シグナルを確認せよ');});
+function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.05);last=now;
+ if(active){camera.rotation.order='YXZ';camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;
+ let forward=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));let right=new THREE.Vector3(Math.cos(player.yaw),0,-Math.sin(player.yaw));let move=new THREE.Vector3();
+ if(keys.KeyW)move.add(forward);if(keys.KeyS)move.sub(forward);if(keys.KeyD)move.add(right);if(keys.KeyA)move.sub(right);
+ if(move.lengthSq())move.normalize().multiplyScalar(player.speed*dt);camera.position.add(move);
+ camera.position.x=THREE.MathUtils.clamp(camera.position.x,-23,23);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-39,3);camera.position.y=1.7;
+ targets.forEach((g,i)=>{g.rotation.y+=dt*(.55+i*.08);g.position.y=1.4+Math.sin(now*.0015+i)*.12;});
+ }
+ renderer.render(scene,camera);
+}requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+})();
+</script>
+</body></html>
